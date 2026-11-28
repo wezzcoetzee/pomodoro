@@ -6,7 +6,8 @@
     /// screenshots. Activated by launching with `-uiScreenshots -uiScreen <name>`;
     /// uses an in-memory store seeded with demo data and presents the surface in a
     /// regular window so `screencapture` can find it (popovers sit at a window
-    /// layer screenshot tooling cannot reach).
+    /// layer screenshot tooling cannot reach). Screens: focus, setup, break, ready,
+    /// paused, history, history-empty, celebration, mini, settings, onboarding, orb.
     @MainActor
     final class ScreenshotMode {
         static var isActive: Bool {
@@ -16,12 +17,27 @@
         private let model: AppModel
         private var window: NSWindow?
 
-        init(engine: TimerEngine, preferences: Preferences) {
-            let store = Self.makeSeededStore()
+        /// Never the user's real defaults: captures must be deterministic and must
+        /// not read or write the installed app's preferences.
+        private static func isolatedPreferences() -> Preferences {
+            let suite = "com.wcoetzee.pomodoro.screenshots"
+            UserDefaults().removePersistentDomain(forName: suite)
+            return Preferences(defaults: UserDefaults(suiteName: suite)!)
+        }
+
+        init(engine: TimerEngine) {
+            let preferences = Self.isolatedPreferences()
+            let store = Self.requestedScreen == "history-empty" ? try! SessionStore(inMemory: true) : Self.makeSeededStore()
             model = AppModel(engine: engine, store: store, preferences: preferences)
         }
 
         func present() {
+            // `-uiAppearance light|dark` pins the system controls (Settings) regardless of the Mac's setting.
+            switch Self.argumentValue("-uiAppearance") {
+            case "light": NSApp.appearance = NSAppearance(named: .aqua)
+            case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+            default: break
+            }
             let screen = Self.requestedScreen
             configureState(for: screen)
 
@@ -33,9 +49,26 @@
             } else if screen == "orb" {
                 root = AnyView(orbSheet)
                 size = Self.orbSheetSize
+            } else if screen == "settings" {
+                // A grouped Form scrolls, so it has no natural height; pick one that shows every section.
+                size = CGSize(width: 420, height: 1180)
+                root = AnyView(
+                    SettingsView(preferences: model.preferences)
+                        .environmentObject(model)
+                        .frame(height: size.height)
+                        .background(Color(nsColor: .windowBackgroundColor))
+                )
+            } else if screen == "mini" {
+                root = AnyView(
+                    SurfaceRootView(variant: .compact)
+                        .environmentObject(model)
+                        .frame(width: SurfaceMetrics.miniWidth, height: SurfaceMetrics.miniHeight)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                )
+                size = CGSize(width: SurfaceMetrics.miniWidth, height: SurfaceMetrics.miniHeight)
             } else {
                 root = AnyView(
-                    SurfaceRootView(variant: .full, showHistory: screen == "history")
+                    SurfaceRootView(variant: .full, showHistory: screen.hasPrefix("history"))
                         .environmentObject(model)
                         .frame(width: SurfaceMetrics.mainWidth, height: SurfaceMetrics.mainHeight)
                         .background(PomodoroColors.palette(for: model.engine.phase).canvas)
@@ -172,8 +205,18 @@
 
         private func configureState(for screen: String) {
             switch screen {
-            case "setup", "history":
+            case "setup", "history", "history-empty", "settings":
                 break
+            case "paused":
+                model.startSession(name: "Fix flaky auth test", ticket: TicketRefParser.parse("IV-1287"))
+                model.engine.debugConfigure(phase: .focus, remainingSeconds: 9 * 60 + 12, runState: .paused, completedBlocksInCycle: 1)
+            case "ready":
+                // Auto-advance off: the break is loaded and waiting for the user to start it.
+                model.startSession(name: "Fix flaky auth test", ticket: TicketRefParser.parse("IV-1287"))
+                model.engine.debugConfigure(phase: .shortBreak, remainingSeconds: 5 * 60, runState: .ready, completedBlocksInCycle: 1)
+            case "mini":
+                model.startSession(name: "Refactor the sync engine retry loop", ticket: TicketRefParser.parse("IV-1244"))
+                model.engine.debugConfigure(phase: .focus, remainingSeconds: 12 * 60 + 5, completedBlocksInCycle: 2)
             case "break":
                 model.startSession(name: "Fix flaky auth test", ticket: TicketRefParser.parse("IV-1287"))
                 model.engine.debugConfigure(phase: .shortBreak, remainingSeconds: 3 * 60 + 47, completedBlocksInCycle: 2)

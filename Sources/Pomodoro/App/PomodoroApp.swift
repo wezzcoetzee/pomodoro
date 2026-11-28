@@ -5,9 +5,8 @@ struct PomodoroApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
-        Settings {
-            SettingsView(preferences: appDelegate.preferences)
-                .environmentObject(appDelegate.model)
-        }
+        // AppKit owns every window (see SettingsWindowController); `App` still
+        // needs one scene, and an empty Settings scene adds nothing visible.
+        Settings { EmptyView() }
     }
 }

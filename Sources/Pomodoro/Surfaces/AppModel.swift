@@ -1,9 +1,12 @@
 import Combine
+import OSLog
 import SwiftUI
 
 struct CelebrationMoment: Equatable {
     let streak: Int
     let blocksToday: Int
+    /// The block that just finished closed out a full cycle (the long break is next).
+    var completedCycle: Bool = false
 }
 
 /// View-facing composition of the engine, store, and preferences.
@@ -28,10 +31,15 @@ final class AppModel: ObservableObject {
     var onAlert: ((AlertKind) -> Void)?
     var onPeonEvent: ((PeonEvent) -> Void)?
     var onRequestReplayOnboarding: (() -> Void)?
+    var onOpenSettings: (() -> Void)?
     var alertCenter: AlertCenter?
 
     private var activeSession: FocusSession?
+    /// When the current focus block began running. Set on the transition into
+    /// `.running` from idle or ready, so time spent waiting to press start (or
+    /// on the break before it) is never attributed to the block.
     private var blockStartedAt: Date
+    private var celebrationDismissal: Task<Void, Never>?
     private var cancellables: Set<AnyCancellable> = []
     private let clock: () -> Date
 
@@ -62,16 +70,16 @@ final class AppModel: ObservableObject {
     }
 
     private static func makeStore(clock: @escaping () -> Date) -> SessionStore {
-        if let store = try? SessionStore(clock: clock) { return store }
-        return try! SessionStore(inMemory: true, clock: clock)
+        do {
+            return try SessionStore(clock: clock)
+        } catch {
+            Logger.history.fault("History store failed to open; sessions this run will not be saved: \(String(describing: error), privacy: .public)")
+            return try! SessionStore(inMemory: true, clock: clock)
+        }
     }
 
     var phaseTotalSeconds: Int {
-        switch engine.phase {
-        case .idle, .focus: return engine.preset.focusSeconds
-        case .shortBreak: return engine.preset.shortBreakSeconds
-        case .longBreak: return engine.preset.longBreakSeconds
-        }
+        engine.phase == .idle ? engine.preset.focusSeconds : engine.phaseDurationSeconds
     }
 
     var progress: Double {
@@ -87,6 +95,26 @@ final class AppModel: ObservableObject {
         case .focus: return "Focus"
         case .shortBreak: return "Short break"
         case .longBreak: return "Long break"
+        }
+    }
+
+    /// What the timer is doing right now, for headers and VoiceOver: the phase
+    /// while it runs, "Paused" when held, "<phase> ready" when waiting to start.
+    var stateLabel: String {
+        switch engine.runState {
+        case .idle, .running: return phaseLabel
+        case .paused: return "Paused"
+        case .ready: return "\(phaseLabel) ready"
+        }
+    }
+
+    /// The primary button's verb, so it never says "Resume" for something that never started.
+    var primaryActionLabel: String {
+        switch engine.runState {
+        case .running: return "Pause"
+        case .paused: return "Resume"
+        case .idle: return "Start focus"
+        case .ready: return engine.phase == .focus ? "Start focus" : "Start break"
         }
     }
 
@@ -135,6 +163,8 @@ final class AppModel: ObservableObject {
         case .idle, .ready:
             if awaitingStartSince == nil { awaitingStartSince = clock() }
         case .running, .paused:
+            // Non-nil only while idle or ready, so resuming from pause keeps the original start.
+            if state == .running, awaitingStartSince != nil { blockStartedAt = clock() }
             awaitingStartSince = nil
         }
     }
@@ -143,6 +173,9 @@ final class AppModel: ObservableObject {
         let now = outcome.finishedAt
         let phase = outcome.finishedPhase
         let completed = outcome.completed
+        // Skip is the user moving on deliberately: the block is logged as not
+        // completed, nothing celebrates or alerts, and the session carries on.
+        let skipped = outcome.skipped
 
         if phase == .focus, let session = activeSession {
             store.recordBlock(
@@ -160,11 +193,12 @@ final class AppModel: ObservableObject {
         }
 
         if phase == .focus && completed {
-            notifyFocusCompleted()
+            notifyFocusCompleted(completedCycle: outcome.didCompleteCycle)
         }
 
-        if !completed {
-            endActiveSession(outcome: .abandoned, at: now)
+        if !completed && !skipped {
+            let kept = (activeSession?.completedBlocks ?? 0) > 0
+            endActiveSession(outcome: kept ? .completed : .abandoned, at: now)
             onPeonEvent?(.abandoned)
         }
     }
@@ -189,9 +223,17 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Ends the session now and returns to the New session form. Finished blocks
+    /// stay in history; the block in progress is logged as not completed.
+    func endSession() {
+        engine.abandon()
+    }
+
     func togglePauseResume() {
         switch engine.runState {
-        case .idle, .ready:
+        case .idle:
+            quickStart()
+        case .ready:
             engine.start()
         case .running:
             engine.pause()
@@ -205,15 +247,38 @@ final class AppModel: ObservableObject {
         engine.skip()
     }
 
-    func notifyFocusCompleted() {
+    func notifyFocusCompleted(completedCycle: Bool = false) {
         celebration = CelebrationMoment(
             streak: store.currentStreak(),
-            blocksToday: blocksToday
+            blocksToday: blocksToday,
+            completedCycle: completedCycle
         )
+        // Cleared here, not by the overlay: surfaces without the overlay (the mini
+        // card, a closed popover) would otherwise leave a stale moment for later.
+        celebrationDismissal?.cancel()
+        celebrationDismissal = Task { [weak self] in
+            try? await Task.sleep(for: Self.celebrationDuration)
+            guard !Task.isCancelled else { return }
+            self?.celebration = nil
+        }
     }
 
     func dismissCelebration() {
+        celebrationDismissal?.cancel()
         celebration = nil
+    }
+
+    /// Long enough to read; much longer under VoiceOver so the announcement finishes.
+    private static var celebrationDuration: Duration {
+        let workspace = NSWorkspace.shared
+        if workspace.isVoiceOverEnabled { return .seconds(6) }
+        return workspace.accessibilityDisplayShouldReduceMotion ? .seconds(2) : .milliseconds(1400)
+    }
+
+    /// Brings up Settings through the AppKit-owned window (see SettingsWindowController);
+    /// `showSettingsWindow:` is a silent no-op on macOS 14+.
+    func openSettings() {
+        onOpenSettings?()
     }
 
     func openTicket(_ ticket: TicketRef) {

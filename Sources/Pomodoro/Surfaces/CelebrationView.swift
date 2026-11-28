@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 struct CelebrationView: View {
@@ -15,14 +14,12 @@ struct CelebrationView: View {
                 .onAppear {
                     trigger(); announce(moment)
                 }
-                .task { await autoDismiss() }
         }
     }
 
     private func burst(_ moment: CelebrationMoment) -> some View {
         ZStack {
             palette.canvas
-                .opacity(0.86)
                 .ignoresSafeArea()
 
             VStack(spacing: 18) {
@@ -39,9 +36,9 @@ struct CelebrationView: View {
                 }
                 .frame(width: 150, height: 150)
 
-                Text("Block done")
-                    .pomodoroText(.headline)
-                    .foregroundStyle(palette.ink)
+                Text(headline(moment))
+                    .font(.system(size: 26, weight: .heavy, design: .rounded))
+                    .foregroundStyle(moment.completedCycle ? PomodoroColors.reward : palette.ink)
 
                 HStack(spacing: 6) {
                     Image(systemName: "flame.fill")
@@ -65,6 +62,11 @@ struct CelebrationView: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { appModel.dismissCelebration() }
+        .accessibilityAddTraits(.isModal)
+    }
+
+    private func headline(_ moment: CelebrationMoment) -> String {
+        moment.completedCycle ? "Cycle complete" : "Block done"
     }
 
     private func blocksTodayLine(_ moment: CelebrationMoment) -> String {
@@ -82,17 +84,8 @@ struct CelebrationView: View {
     }
 
     private func announce(_ moment: CelebrationMoment) {
-        let message = "Block done. \(moment.streak) day streak. \(blocksTodayLine(moment))."
+        let message = "\(headline(moment)). \(moment.streak) day streak. \(blocksTodayLine(moment))."
         AccessibilityNotification.Announcement(message).post()
     }
 
-    private func autoDismiss() async {
-        try? await Task.sleep(nanoseconds: dismissDelayNanoseconds)
-        appModel.dismissCelebration()
-    }
-
-    private var dismissDelayNanoseconds: UInt64 {
-        if NSWorkspace.shared.isVoiceOverEnabled { return 6_000_000_000 }
-        return reduceMotion ? 2_000_000_000 : 1_400_000_000
-    }
 }

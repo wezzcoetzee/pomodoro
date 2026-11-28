@@ -11,9 +11,9 @@ final class TicketRefTests: XCTestCase {
     }
 
     private static let acceptCases: [AcceptCase] = [
-        AcceptCase(input: "IV-123", kind: .jira, displayBadge: "IV-123", deepLink: "https://idexx.atlassian.net/browse/IV-123"),
-        AcceptCase(input: "ABC-9", kind: .jira, displayBadge: "ABC-9", deepLink: "https://idexx.atlassian.net/browse/ABC-9"),
-        AcceptCase(input: "  IV-123  ", kind: .jira, displayBadge: "IV-123", deepLink: "https://idexx.atlassian.net/browse/IV-123"),
+        AcceptCase(input: "IV-123", kind: .jira, displayBadge: "IV-123", deepLink: "https://team.atlassian.net/browse/IV-123"),
+        AcceptCase(input: "ABC-9", kind: .jira, displayBadge: "ABC-9", deepLink: "https://team.atlassian.net/browse/ABC-9"),
+        AcceptCase(input: "  IV-123  ", kind: .jira, displayBadge: "IV-123", deepLink: "https://team.atlassian.net/browse/IV-123"),
         AcceptCase(
             input: "https://idexx.atlassian.net/browse/IV-123",
             kind: .jira,
@@ -85,9 +85,11 @@ final class TicketRefTests: XCTestCase {
         "-123",
     ]
 
+    private static let jiraSite = URL(string: "https://team.atlassian.net")
+
     func testAcceptedInputsParseCorrectly() {
         for testCase in Self.acceptCases {
-            guard let ticket = TicketRefParser.parse(testCase.input) else {
+            guard let ticket = TicketRefParser.parse(testCase.input, jiraSite: Self.jiraSite) else {
                 XCTFail("Expected \(testCase.input) to parse")
                 continue
             }
@@ -95,6 +97,30 @@ final class TicketRefTests: XCTestCase {
             XCTAssertEqual(ticket.displayBadge, testCase.displayBadge, "displayBadge mismatch for \(testCase.input)")
             XCTAssertEqual(ticket.deepLink, URL(string: testCase.deepLink), "deepLink mismatch for \(testCase.input)")
         }
+    }
+
+    func testBareJiraKeyHasNoLinkWithoutASite() {
+        let ticket = TicketRefParser.parse("IV-123")
+        XCTAssertEqual(ticket?.displayBadge, "IV-123")
+        XCTAssertNil(ticket?.deepLink)
+    }
+
+    func testJiraSiteNormalization() {
+        let cases: [(String, String?)] = [
+            ("team.atlassian.net", "https://team.atlassian.net"),
+            ("  https://team.atlassian.net/ ", "https://team.atlassian.net"),
+            ("https://jira.corp.com/jira", "https://jira.corp.com/jira"),
+            ("", nil),
+            ("http://team.atlassian.net", nil),
+            ("not a url", nil),
+        ]
+        for (input, expected) in cases {
+            XCTAssertEqual(TicketRefParser.siteURL(from: input), expected.flatMap(URL.init(string:)), "site for \(input)")
+        }
+        XCTAssertEqual(
+            TicketRefParser.parse("IV-9", jiraSite: TicketRefParser.siteURL(from: "https://jira.corp.com/jira"))?.deepLink,
+            URL(string: "https://jira.corp.com/jira/browse/IV-9")
+        )
     }
 
     func testRejectedInputsReturnNil() {

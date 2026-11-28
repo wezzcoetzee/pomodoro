@@ -19,7 +19,7 @@ extension AlertKind {
         case .focusEnded:
             return AlertCopy(title: "Focus block done", body: "Solid work. Step away and recharge.")
         case .breakEnded:
-            return AlertCopy(title: "Break's over", body: "Let's go. Next focus block starts now.")
+            return AlertCopy(title: "Break's over", body: "Time for the next focus block. Let's go.")
         case .cycleComplete:
             return AlertCopy(title: "Cycle complete", body: "Full cycle done. That's real momentum, keep it rolling.")
         }
@@ -67,8 +67,7 @@ extension UNUserNotificationCenter: UserNotificationSending {
     func requestNotificationAuthorization(completionHandler: @escaping (Bool) -> Void) {
         requestAuthorization(options: [.alert, .sound]) { granted, error in
             if let error {
-                Logger(subsystem: "com.wcoetzee.pomodoro.app", category: "alerts")
-                    .error("Notification authorization failed: \(error.localizedDescription)")
+                Logger.alerts.error("Notification authorization failed: \(error.localizedDescription)")
             }
             DispatchQueue.main.async { completionHandler(granted) }
         }
@@ -79,6 +78,18 @@ extension UNUserNotificationCenter: UserNotificationSending {
             let status = settings.authorizationStatus
             DispatchQueue.main.async { completionHandler(status) }
         }
+    }
+}
+
+/// Lets banners show while Pomodoro is the active app (Settings or onboarding
+/// focused, say). Without a delegate macOS silently drops them for the
+/// frontmost app.
+final class ForegroundBannerPresenter: NSObject, UNUserNotificationCenterDelegate {
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        [.banner, .list]
     }
 }
 
@@ -142,6 +153,12 @@ final class AlertCenter: ObservableObject {
 
     func suppressAutomaticAuthorizationRequest() {
         didRequestAuthorization = true
+    }
+
+    /// Opens System Settings at Notifications, the only place a denied permission can be undone.
+    func openSystemNotificationSettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.notifications") else { return }
+        NSWorkspace.shared.open(url)
     }
 
     func refreshAuthorizationStatus() {

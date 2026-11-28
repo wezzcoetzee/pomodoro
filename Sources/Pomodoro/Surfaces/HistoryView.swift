@@ -20,20 +20,25 @@ struct HistoryView: View {
     }
 
     var body: some View {
-        ScrollView {
+        let sections = daySections
+        return ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 streakStrip
-                if daySections.isEmpty {
+                if sections.isEmpty {
                     emptyState
                 } else {
-                    ForEach(daySections, id: \.day) { section in
+                    ForEach(sections, id: \.day) { section in
                         daySection(section)
                     }
                 }
             }
-            .padding(24)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 24)
+            .padding(.top, 40)
+            .padding(.bottom, 24)
         }
-        .frame(width: SurfaceMetrics.mainWidth, height: 460)
+        .frame(width: SurfaceMetrics.mainWidth)
+        .frame(maxHeight: .infinity)
         .background(palette.canvas)
     }
 
@@ -59,16 +64,32 @@ struct HistoryView: View {
 
     private var momentumRow: some View {
         let peak = max(dailyCounts.map(\.count).max() ?? 0, 1)
-        return HStack(alignment: .bottom, spacing: 5) {
-            ForEach(dailyCounts, id: \.date) { day in
-                let fraction = Double(day.count) / Double(peak)
-                RoundedRectangle(cornerRadius: 2, style: .continuous)
-                    .fill(day.count > 0 ? palette.accent : palette.line)
-                    .frame(width: 9, height: 8 + CGFloat(fraction) * 30)
-                    .opacity(day.count > 0 ? 1 : 0.6)
+        let total = dailyCounts.reduce(0) { $0 + $1.count }
+        let activeDays = dailyCounts.filter { $0.count > 0 }.count
+        return VStack(spacing: 6) {
+            HStack(alignment: .bottom, spacing: 4) {
+                ForEach(dailyCounts, id: \.date) { day in
+                    let fraction = Double(day.count) / Double(peak)
+                    RoundedRectangle(cornerRadius: 2, style: .continuous)
+                        .fill(day.count > 0 ? palette.accent : palette.line)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 8 + CGFloat(fraction) * 30)
+                        .opacity(day.count > 0 ? 1 : 0.6)
+                }
             }
+            .frame(height: 40, alignment: .bottom)
+            HStack {
+                Text("14 days ago")
+                Spacer()
+                Text("Today")
+            }
+            .pomodoroLabelStyle()
+            .foregroundStyle(palette.inkDim)
         }
-        .frame(height: 40, alignment: .bottom)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            "Last 14 days: \(total) \(total == 1 ? "block" : "blocks") across \(activeDays) \(activeDays == 1 ? "day" : "days")"
+        )
     }
 
     private func daySection(_ section: (day: Date, sessions: [FocusSession])) -> some View {
@@ -99,12 +120,18 @@ struct HistoryView: View {
     }
 
     private func sessionRow(_ session: FocusSession) -> some View {
-        HStack(spacing: 10) {
+        let name = session.name.isEmpty ? "Focus session" : session.name
+        let blocks = max(session.completedBlocks, 0)
+        let spoken = [name, session.ticket?.displayBadge, "\(blocks) \(blocks == 1 ? "block" : "blocks")"]
+            .compactMap { $0 }
+            .joined(separator: ", ")
+        return HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(session.name.isEmpty ? "Focus session" : session.name)
+                Text(name)
                     .pomodoroText(.title)
                     .foregroundStyle(palette.ink)
                     .lineLimit(1)
+                    .help(name)
                 if let ticket = session.ticket {
                     Text(ticket.displayBadge)
                         .pomodoroText(.label)
@@ -113,13 +140,16 @@ struct HistoryView: View {
             }
             Spacer(minLength: 8)
             HStack(spacing: 3) {
-                ForEach(0..<max(session.completedBlocks, 0), id: \.self) { _ in
+                ForEach(0..<blocks, id: \.self) { _ in
                     RoundedRectangle(cornerRadius: 2, style: .continuous)
                         .fill(palette.accent)
                         .frame(width: 7, height: 14)
                 }
             }
+            .accessibilityHidden(true)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
         .padding(.vertical, 8)
         .padding(.horizontal, 12)
         .background(palette.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -141,8 +171,12 @@ struct HistoryView: View {
         let calendar = Calendar.current
         if calendar.isDateInToday(day) { return "Today" }
         if calendar.isDateInYesterday(day) { return "Yesterday" }
+        return Self.dayFormatter.string(from: day)
+    }
+
+    private static let dayFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateFormat = "EEE d MMM"
-        return formatter.string(from: day)
-    }
+        return formatter
+    }()
 }
