@@ -2,15 +2,36 @@ import XCTest
 
 @testable import Pomodoro
 
+/// Stands in for `SMAppService` so tests never register the test host as a real login item.
+private final class FakeLoginItemRegistrar: LoginItemRegistering {
+    var isEnabled = false
+    var failsToRegister = false
+
+    func register() throws {
+        if failsToRegister { throw CocoaError(.featureUnsupported) }
+        isEnabled = true
+    }
+
+    func unregister() throws {
+        isEnabled = false
+    }
+}
+
 @MainActor
 final class PreferencesTests: XCTestCase {
+    private let registrar = FakeLoginItemRegistrar()
+
     private func makeSuite() -> UserDefaults {
         let suiteName = "PreferencesTests.\(UUID().uuidString)"
         return UserDefaults(suiteName: suiteName)!
     }
 
+    private func makePreferences(_ defaults: UserDefaults) -> Preferences {
+        Preferences(defaults: defaults, loginItemRegistrar: registrar)
+    }
+
     func testDefaultsMatchDocumentedValues() {
-        let preferences = Preferences(defaults: makeSuite())
+        let preferences = makePreferences(makeSuite())
 
         XCTAssertEqual(preferences.surfaceMode, .popover)
         XCTAssertTrue(preferences.showCountdownInMenuBar)
@@ -20,7 +41,7 @@ final class PreferencesTests: XCTestCase {
 
     func testFullRoundTripThroughSharedSuite() {
         let defaults = makeSuite()
-        let original = Preferences(defaults: defaults)
+        let original = makePreferences(defaults)
 
         original.surfaceMode = .pinnedPanel
         original.showCountdownInMenuBar = false
@@ -32,8 +53,9 @@ final class PreferencesTests: XCTestCase {
         original.alertPolicy.setSoundEnabled(false, for: .breakEnded)
         original.alertPolicy.setSoundEnabled(false, for: .cycleComplete)
         original.launchAtLogin = true
+        original.jiraSite = "team.atlassian.net"
 
-        let restored = Preferences(defaults: defaults)
+        let restored = makePreferences(defaults)
 
         XCTAssertEqual(restored.surfaceMode, .pinnedPanel)
         XCTAssertFalse(restored.showCountdownInMenuBar)
@@ -45,6 +67,35 @@ final class PreferencesTests: XCTestCase {
         XCTAssertFalse(restored.alertPolicy.rule(for: .breakEnded).soundEnabled)
         XCTAssertFalse(restored.alertPolicy.rule(for: .cycleComplete).soundEnabled)
         XCTAssertTrue(restored.launchAtLogin)
+        XCTAssertEqual(restored.jiraSiteURL, URL(string: "https://team.atlassian.net"))
+    }
+
+    func testLaunchAtLoginFollowsTheSystemNotTheLastToggle() {
+        let defaults = makeSuite()
+        makePreferences(defaults).launchAtLogin = true
+
+        registrar.isEnabled = false  // turned off in System Settings
+
+        XCTAssertFalse(makePreferences(defaults).launchAtLogin)
+    }
+
+    func testRefreshPicksUpALoginItemTurnedOffWhileRunning() {
+        let preferences = makePreferences(makeSuite())
+        preferences.launchAtLogin = true
+
+        registrar.isEnabled = false
+        preferences.refreshLaunchAtLogin()
+
+        XCTAssertFalse(preferences.launchAtLogin)
+    }
+
+    func testLaunchAtLoginSnapsBackWhenRegistrationFails() {
+        registrar.failsToRegister = true
+        let preferences = makePreferences(makeSuite())
+
+        preferences.launchAtLogin = true
+
+        XCTAssertFalse(preferences.launchAtLogin)
     }
 
     func testPartialUpdateRoundTripsIndependently() {

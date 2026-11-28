@@ -172,6 +172,9 @@ final class OrbController {
     private func presentMenu(for event: NSEvent, in view: NSView) {
         let menu = NSMenu()
         menu.addItem(ClosureMenuItem(title: "Open timer") { [weak self] in self?.onOpenTimer?() })
+        if model.engine.runState != .idle {
+            menu.addItem(ClosureMenuItem(title: "End session") { [weak self] in self?.model.endSession() })
+        }
         menu.addItem(.separator())
         menu.addItem(ClosureMenuItem(title: "Hide for an hour") { [weak self] in self?.hide(until: Date().addingTimeInterval(3600)) })
         menu.addItem(
@@ -181,11 +184,7 @@ final class OrbController {
             })
         menu.addItem(ClosureMenuItem(title: "Turn off floating timer") { [weak self] in self?.model.preferences.showsFloatingOrb = false })
         menu.addItem(.separator())
-        menu.addItem(
-            ClosureMenuItem(title: "Settings…") {
-                NSApp.activate(ignoringOtherApps: true)
-                NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
-            })
+        menu.addItem(ClosureMenuItem(title: "Settings…") { [weak self] in self?.model.openSettings() })
         NSMenu.popUpContextMenu(menu, with: event, for: view)
     }
 }

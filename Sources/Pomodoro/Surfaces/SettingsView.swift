@@ -28,20 +28,22 @@ struct SettingsView: View {
                     value: intBinding(\.blocksPerLongBreak),
                     in: 1...12
                 )
-                Toggle("Auto-advance to next phase", isOn: boolBinding(\.autoAdvance))
+                Toggle("Start next phase automatically", isOn: boolBinding(\.autoAdvance))
+                Text("When off, each break and block waits for you. Changes apply from the next phase.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             Section("Alerts") {
-                Toggle("Notifications enabled", isOn: masterAlertBinding())
+                Toggle("Show notification banners", isOn: masterAlertBinding())
+                Text("Sounds follow their own switches below.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 if let alertCenter = model.alertCenter {
                     NotificationAuthorizationWarning(preferences: preferences, alertCenter: alertCenter)
                 }
                 ForEach(AlertKind.allCases, id: \.self) { kind in
-                    alertRow(
-                        title: kind.settingsTitle,
-                        banner: bannerBinding(for: kind),
-                        sound: soundBinding(for: kind)
-                    )
+                    alertRow(title: kind.settingsTitle, banner: bannerBinding(for: kind), sound: soundBinding(for: kind))
                 }
             }
 
@@ -60,6 +62,13 @@ struct SettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Toggle("Show countdown in menu bar", isOn: $preferences.showCountdownInMenuBar)
+            }
+
+            Section("Tickets") {
+                TextField("Jira site", text: $preferences.jiraSite, prompt: Text("yourteam.atlassian.net"))
+                Text(jiraSiteCaption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             Section("General") {
@@ -83,6 +92,15 @@ struct SettingsView: View {
         .onAppear { model.alertCenter?.refreshAuthorizationStatus() }
     }
 
+    private var jiraSiteCaption: String {
+        if preferences.jiraSite.trimmingCharacters(in: .whitespaces).isEmpty {
+            return "Bare keys like IV-123 link here. Pasted Jira and GitHub links always work."
+        }
+        return preferences.jiraSiteURL == nil
+            ? "Not a valid https address, so bare keys won't link."
+            : "Bare keys like IV-123 open on this site."
+    }
+
     private var peonModeCaption: String {
         let pack = PeonSoundPack()
         let base =
@@ -102,11 +120,15 @@ struct SettingsView: View {
     }
 
     private func alertRow(title: String, banner: Binding<Bool>, sound: Binding<Bool>) -> some View {
-        HStack {
-            Text(title)
-            Spacer()
-            Toggle("Banner", isOn: banner)
-            Toggle("Sound", isOn: sound)
+        LabeledContent(title) {
+            HStack(spacing: 16) {
+                Toggle("Banner", isOn: banner)
+                    .disabled(!preferences.alertPolicy.masterEnabled)
+                    .accessibilityLabel("\(title) banner")
+                Toggle("Sound", isOn: sound)
+                    .accessibilityLabel("\(title) sound")
+            }
+            .toggleStyle(.checkbox)
         }
     }
 
@@ -164,15 +186,10 @@ private struct NotificationAuthorizationWarning: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Button("Open notification settings") {
-                    openNotificationSettings()
+                    alertCenter.openSystemNotificationSettings()
                 }
             }
         }
-    }
-
-    private func openNotificationSettings() {
-        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.notifications") else { return }
-        NSWorkspace.shared.open(url)
     }
 }
 

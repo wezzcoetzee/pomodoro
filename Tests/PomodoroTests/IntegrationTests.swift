@@ -1,3 +1,4 @@
+import SwiftData
 import XCTest
 
 @testable import Pomodoro
@@ -93,11 +94,98 @@ final class IntegrationTests: XCTestCase {
         XCTAssertEqual(session.endedAt, clock.now())
     }
 
+    func testSkippedFocusBlockIsLoggedButNotCountedOrCelebrated() throws {
+        let clock = TestClock()
+        let (engine, store, model) = try Self.makeManualModel(clock: clock)
+        var firedAlerts: [AlertKind] = []
+        model.onAlert = { firedAlerts.append($0) }
+
+        model.startSession(name: "Skip me", ticket: nil)
+        clock.advance(1)
+        model.skip()
+
+        XCTAssertEqual(engine.phase, .shortBreak)
+        XCTAssertNil(model.celebration)
+        XCTAssertTrue(firedAlerts.isEmpty)
+        XCTAssertEqual(store.dailyCounts(lastNDays: 1).last?.count, 0)
+        XCTAssertEqual(model.activeName, "Skip me", "the session carries on after a skip")
+    }
+
+    func testEndingASessionWithFinishedBlocksKeepsItCompletedAndReturnsToSetup() throws {
+        let clock = TestClock()
+        let (engine, store, model) = try Self.makeManualModel(clock: clock)
+
+        model.startSession(name: "Two blocks", ticket: nil)
+        clock.advance(2)
+        engine.tick()
+        engine.start()
+        clock.advance(1)
+        engine.tick()
+        engine.start()
+        model.endSession()
+
+        let session = try XCTUnwrap(store.sessionsByDay().values.first?.first)
+        XCTAssertEqual(session.outcome, .completed)
+        XCTAssertEqual(session.completedBlocks, 1)
+        XCTAssertTrue(model.showsSetup)
+    }
+
+    func testPrimaryActionFromIdleStartsARecordedSession() throws {
+        let clock = TestClock()
+        let (engine, store, model) = try Self.makeManualModel(clock: clock)
+
+        model.togglePauseResume()
+        clock.advance(2)
+        engine.tick()
+
+        XCTAssertEqual(store.dailyCounts(lastNDays: 1).last?.count, 1)
+    }
+
+    func testBlockStartsWhenTheUserPressesStartNotWhenTheBreakEnded() throws {
+        let clock = TestClock()
+        let (engine, store, model) = try Self.makeManualModel(clock: clock)
+
+        model.startSession(name: "Overnight", ticket: nil)
+        clock.advance(2); engine.tick()  // focus 1 done, break waiting
+        engine.start()
+        clock.advance(1); engine.tick()  // break done, focus waiting overnight
+        clock.advance(86_400)
+
+        engine.start()
+        let pressedStart = clock.now()
+        clock.advance(2); engine.tick()
+
+        let lastBlock = try XCTUnwrap(store.blocks().max { $0.startedAt < $1.startedAt })
+        XCTAssertEqual(lastBlock.startedAt, pressedStart)
+        XCTAssertEqual(store.dailyCounts(lastNDays: 2).map(\.count), [1, 1])
+        XCTAssertEqual(model.celebration?.blocksToday, 1)
+    }
+
+    private static func makeManualModel(clock: TestClock) throws -> (TimerEngine, SessionStore, AppModel) {
+        let preset = CyclePreset(
+            focusSeconds: 2,
+            shortBreakSeconds: 1,
+            longBreakSeconds: 3,
+            blocksPerLongBreak: 4,
+            autoAdvance: false
+        )
+        let engine = TimerEngine(preset: preset, clock: clock.now)
+        let store = try SessionStore(inMemory: true, clock: clock.now)
+        let model = AppModel(engine: engine, store: store, preferences: Preferences(defaults: ephemeralDefaults()), clock: clock.now)
+        return (engine, store, model)
+    }
+
     private static func ephemeralDefaults() -> UserDefaults {
         let suite = "IntegrationTests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
         return defaults
+    }
+}
+
+private extension SessionStore {
+    func blocks() -> [BlockRecord] {
+        (try? modelContainer.mainContext.fetch(FetchDescriptor<BlockRecord>())) ?? []
     }
 }
 

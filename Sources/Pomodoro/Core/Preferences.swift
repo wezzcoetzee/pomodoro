@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 enum SurfaceMode: String, Codable {
     case popover
@@ -19,7 +20,6 @@ final class Preferences: ObservableObject {
     private enum Key {
         static let surfaceMode = "surfaceMode"
         static let showCountdownInMenuBar = "showCountdownInMenuBar"
-        static let launchAtLogin = "launchAtLogin"
         static let cyclePreset = "cyclePreset"
         static let peonModeEnabled = "peonModeEnabled"
         static let alertPolicy = "alertPolicy"
@@ -27,6 +27,7 @@ final class Preferences: ObservableObject {
         static let showsFloatingOrb = "showsFloatingOrb"
         static let orbCorner = "orbCorner"
         static let orbHiddenUntil = "orbHiddenUntil"
+        static let jiraSite = "jiraSite"
 
         // Superseded by alertPolicy; kept only so existing installs migrate once.
         static let legacyFocusEndSoundEnabled = "focusEndSoundEnabled"
@@ -60,11 +61,14 @@ final class Preferences: ObservableObject {
     @Published var alertPolicy: AlertPolicy = .standard {
         didSet { persistAlertPolicy() }
     }
+    /// Mirrors the system login item; never persisted here, since System
+    /// Settings can change it behind the app's back.
     @Published var launchAtLogin: Bool = false {
-        didSet {
-            defaults.set(launchAtLogin, forKey: Key.launchAtLogin)
-            syncLoginItemRegistration()
-        }
+        didSet { syncLoginItemRegistration() }
+    }
+    /// The Jira site bare keys like `IV-123` link to, as typed in Settings.
+    @Published var jiraSite: String = "" {
+        didSet { defaults.set(jiraSite, forKey: Key.jiraSite) }
     }
     @Published var cyclePreset: CyclePreset = .standard {
         didSet { persistCyclePreset() }
@@ -92,11 +96,14 @@ final class Preferences: ObservableObject {
         showsFloatingOrb = Self.restoredBool(defaults, Key.showsFloatingOrb, showsFloatingOrb)
         showCountdownInMenuBar = Self.restoredBool(defaults, Key.showCountdownInMenuBar, showCountdownInMenuBar)
         alertPolicy = Self.restoredAlertPolicy(defaults, alertPolicy)
-        launchAtLogin = Self.restoredBool(defaults, Key.launchAtLogin, launchAtLogin)
+        launchAtLogin = loginItemRegistrar.isEnabled
+        jiraSite = defaults.string(forKey: Key.jiraSite) ?? jiraSite
         cyclePreset = Self.restoredCyclePreset(defaults, cyclePreset)
         peonModeEnabled = Self.restoredBool(defaults, Key.peonModeEnabled, peonModeEnabled)
         hasCompletedOnboarding = Self.restoredBool(defaults, Key.hasCompletedOnboarding, hasCompletedOnboarding)
     }
+
+    var jiraSiteURL: URL? { TicketRefParser.siteURL(from: jiraSite) }
 
     private static func restoredBool(_ defaults: UserDefaults, _ key: String, _ fallback: Bool) -> Bool {
         defaults.object(forKey: key) != nil ? defaults.bool(forKey: key) : fallback
@@ -154,6 +161,8 @@ final class Preferences: ObservableObject {
     }
 
     private func syncLoginItemRegistration() {
+        // Also stops the re-entry from the correction below.
+        guard launchAtLogin != loginItemRegistrar.isEnabled else { return }
         do {
             if launchAtLogin {
                 try loginItemRegistrar.register()
@@ -161,8 +170,15 @@ final class Preferences: ObservableObject {
                 try loginItemRegistrar.unregister()
             }
         } catch {
-            // SMAppService can throw when the login item state already matches
-            // the request, or when running outside a signed .app bundle (e.g. tests).
+            Logger.loginItem.error("Updating the login item failed: \(String(describing: error), privacy: .public)")
         }
+        // Registration can fail; show what macOS will really do.
+        refreshLaunchAtLogin()
+    }
+
+    /// Re-reads the login item, which the user can change in System Settings while the app runs.
+    func refreshLaunchAtLogin() {
+        let actual = loginItemRegistrar.isEnabled
+        if launchAtLogin != actual { launchAtLogin = actual }
     }
 }

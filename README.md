@@ -18,7 +18,7 @@ A focus timer for the macOS menu bar that makes deep work feel rewarding. Name t
 ## Features
 
 - **Lives in the menu bar.** Shows as a popover, a pinned panel or a mini card, with an optional countdown in the menu bar itself.
-- **Every block starts with an intention.** Name the work and link a Jira or GitHub ticket before you start.
+- **Every block starts with an intention.** Name the work and link a Jira or GitHub ticket before you start. Set your Jira site in Settings so bare keys like `IV-123` link through.
 - **Standard cycle.** 25-minute focus blocks, 5-minute short breaks and a 15-minute long break after every 4 blocks.
 - **Floating orb.** A timer ring that sits in a screen corner above every app. When you've been idle a while, it nudges you to start the next block.
 - **Streaks and history.** Every finished block is logged, and daily counts and streaks get celebrated.

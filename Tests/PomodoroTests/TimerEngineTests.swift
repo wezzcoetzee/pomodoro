@@ -271,20 +271,35 @@ final class TimerEngineTests: XCTestCase {
 
     // MARK: - skip
 
-    func testSkipEndsCurrentRunningPhaseImmediately() {
+    func testSkipEndsCurrentRunningPhaseImmediatelyWithoutCountingIt() {
         let clock = ManualClock()
         let engine = makeEngine(preset: autoAdvancePreset(focus: 100, short: 3), clock: clock)
-        var finishedEvents: [(TimerPhase, Bool)] = []
-        engine.onPhaseFinished = { finishedEvents.append(($0.finishedPhase, $0.completed)) }
+        var finished: [PhaseOutcome] = []
+        engine.onPhaseFinished = { finished.append($0) }
 
         engine.start()
         clock.advance(1)
         engine.skip()
 
-        XCTAssertEqual(finishedEvents.count, 1)
-        XCTAssertEqual(finishedEvents[0].0, .focus)
-        XCTAssertTrue(finishedEvents[0].1)
+        XCTAssertEqual(finished.count, 1)
+        XCTAssertEqual(finished[0].finishedPhase, .focus)
+        XCTAssertFalse(finished[0].completed)
+        XCTAssertTrue(finished[0].skipped)
         XCTAssertEqual(engine.phase, .shortBreak)
+        XCTAssertEqual(engine.completedFocusBlocksInCycle, 0)
+    }
+
+    func testProgressDurationIsFixedWhenPresetChangesMidPhase() {
+        let clock = ManualClock()
+        let engine = makeEngine(preset: autoAdvancePreset(focus: 100, short: 3), clock: clock)
+        engine.start()
+        clock.advance(40)
+        engine.tick()
+
+        engine.updatePreset(autoAdvancePreset(focus: 10, short: 3))
+
+        XCTAssertEqual(engine.phaseDurationSeconds, 100)
+        XCTAssertEqual(engine.remainingSeconds, 60)
     }
 
     func testSkipEndsPausedPhase() {
@@ -333,6 +348,21 @@ final class TimerEngineTests: XCTestCase {
 
         XCTAssertTrue(finishedEvents.isEmpty)
         XCTAssertEqual(engine.phase, .shortBreak)
+        XCTAssertEqual(engine.completedFocusBlocksInCycle, 1, "the unstarted focus block must not count toward the cycle")
+    }
+
+    func testSkippedFocusBlocksNeverEarnTheLongBreak() {
+        let clock = ManualClock()
+        let engine = makeEngine(preset: autoAdvancePreset(focus: 5, short: 2, blocksPerLongBreak: 2), clock: clock)
+        engine.start()
+
+        for _ in 0..<3 {
+            engine.skip()  // focus -> shortBreak, not counted
+            XCTAssertEqual(engine.phase, .shortBreak)
+            engine.skip()  // shortBreak -> focus
+        }
+
+        XCTAssertEqual(engine.completedFocusBlocksInCycle, 0)
     }
 
     func testSkipIsNoOpWhenIdle() {

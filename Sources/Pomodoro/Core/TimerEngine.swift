@@ -16,7 +16,10 @@ enum TimerRunState: Equatable {
 
 struct PhaseOutcome: Equatable {
     let finishedPhase: TimerPhase
+    /// True only when the phase ran its full length. Skipped and abandoned phases are false.
     let completed: Bool
+    /// The user cut the phase short with Skip; the session continues into the next phase.
+    var skipped: Bool = false
     let didCompleteCycle: Bool
     let nextPhase: TimerPhase
     let finishedAt: Date
@@ -27,6 +30,9 @@ final class TimerEngine: ObservableObject {
     @Published private(set) var phase: TimerPhase = .idle
     @Published private(set) var runState: TimerRunState = .idle
     @Published private(set) var remainingSeconds: Int = 0
+    /// Length of the current phase as it was loaded, so progress stays true even
+    /// when the preset changes mid-phase.
+    @Published private(set) var phaseDurationSeconds: Int = 0
     @Published private(set) var completedFocusBlocksInCycle: Int = 0
 
     private(set) var preset: CyclePreset
@@ -46,9 +52,9 @@ final class TimerEngine: ObservableObject {
         preset = newPreset
         switch runState {
         case .idle:
-            setRemaining(0)
+            loadPhase(duration: 0)
         case .ready:
-            setRemaining(TimeInterval(duration(for: phase)))
+            loadPhase(duration: TimeInterval(duration(for: phase)))
         case .running, .paused:
             break
         }
@@ -58,9 +64,10 @@ final class TimerEngine: ObservableObject {
         switch runState {
         case .idle:
             phase = .focus
-            beginPhase(duration: TimeInterval(preset.focusSeconds))
+            loadPhase(duration: TimeInterval(preset.focusSeconds))
+            beginLoadedPhase()
         case .ready:
-            beginPhase(duration: remainingInterval)
+            beginLoadedPhase()
         case .running, .paused:
             break
         }
@@ -79,13 +86,15 @@ final class TimerEngine: ObservableObject {
         runState = .running
     }
 
+    /// Ends the current phase early and moves on. A skipped focus block is not
+    /// counted: it never advances the cycle, and the outcome reports it as skipped.
     func skip() {
         switch runState {
         case .running, .paused:
-            finishCurrentPhase(completed: true)
+            finishCurrentPhase(completed: false, skipped: true)
         case .ready:
             deadline = nil
-            advanceToNextPhase(after: phase)
+            advanceToNextPhase(after: phase, countsBlock: false)
         case .idle:
             break
         }
@@ -97,7 +106,7 @@ final class TimerEngine: ObservableObject {
         phase = .idle
         runState = .idle
         deadline = nil
-        setRemaining(0)
+        loadPhase(duration: 0)
         completedFocusBlocksInCycle = 0
         onPhaseFinished?(
             PhaseOutcome(
@@ -119,9 +128,8 @@ final class TimerEngine: ObservableObject {
         }
     }
 
-    private func beginPhase(duration: TimeInterval) {
-        setRemaining(duration)
-        deadline = clock().addingTimeInterval(duration)
+    private func beginLoadedPhase() {
+        deadline = clock().addingTimeInterval(remainingInterval)
         runState = .running
     }
 
@@ -130,20 +138,26 @@ final class TimerEngine: ObservableObject {
         setRemaining(max(0, deadline.timeIntervalSince(clock())))
     }
 
+    private func loadPhase(duration: TimeInterval) {
+        phaseDurationSeconds = Int(duration)
+        setRemaining(duration)
+    }
+
     private func setRemaining(_ interval: TimeInterval) {
         remainingInterval = interval
         remainingSeconds = Int(ceil(interval))
     }
 
-    private func finishCurrentPhase(completed: Bool) {
+    private func finishCurrentPhase(completed: Bool, skipped: Bool = false) {
         let finishedPhase = phase
         let finishedAt = clock()
         deadline = nil
-        let didCompleteCycle = advanceToNextPhase(after: finishedPhase)
+        let didCompleteCycle = advanceToNextPhase(after: finishedPhase, countsBlock: !skipped)
         onPhaseFinished?(
             PhaseOutcome(
                 finishedPhase: finishedPhase,
                 completed: completed,
+                skipped: skipped,
                 didCompleteCycle: didCompleteCycle,
                 nextPhase: phase,
                 finishedAt: finishedAt
@@ -151,13 +165,13 @@ final class TimerEngine: ObservableObject {
     }
 
     @discardableResult
-    private func advanceToNextPhase(after finishedPhase: TimerPhase) -> Bool {
+    private func advanceToNextPhase(after finishedPhase: TimerPhase, countsBlock: Bool = true) -> Bool {
         let nextPhase: TimerPhase
         var didCompleteCycle = false
         switch finishedPhase {
         case .focus:
-            completedFocusBlocksInCycle += 1
-            if completedFocusBlocksInCycle >= preset.blocksPerLongBreak {
+            if countsBlock { completedFocusBlocksInCycle += 1 }
+            if countsBlock && completedFocusBlocksInCycle >= preset.blocksPerLongBreak {
                 nextPhase = .longBreak
                 completedFocusBlocksInCycle = 0
                 didCompleteCycle = true
@@ -170,7 +184,7 @@ final class TimerEngine: ObservableObject {
 
         phase = nextPhase
         let duration = TimeInterval(duration(for: nextPhase))
-        setRemaining(duration)
+        loadPhase(duration: duration)
 
         if preset.autoAdvance {
             deadline = clock().addingTimeInterval(duration)
@@ -205,6 +219,7 @@ final class TimerEngine: ObservableObject {
         ) {
             self.phase = phase
             completedFocusBlocksInCycle = completedBlocksInCycle
+            phaseDurationSeconds = duration(for: phase)
             setRemaining(TimeInterval(remainingSeconds))
             deadline = runState == .running ? clock().addingTimeInterval(TimeInterval(remainingSeconds)) : nil
             self.runState = runState

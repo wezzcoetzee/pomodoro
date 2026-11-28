@@ -116,8 +116,8 @@ enum PomodoroColors {
 enum SurfaceMetrics {
     static let mainWidth: CGFloat = 380
     static let mainHeight: CGFloat = 480
-    static let miniWidth: CGFloat = 220
-    static let miniHeight: CGFloat = 116
+    static let miniWidth: CGFloat = 280
+    static let miniHeight: CGFloat = 96
 }
 
 enum PomodoroMotion {

@@ -120,13 +120,20 @@ struct OrbView: View {
         .frame(width: size, height: size)
         .contentShape(Circle())
         .onTapGesture { handleOrbTap() }
-        .help(presence == .active ? "Open timer" : "Start focus")
+        .help(presence == .active ? "Open timer" : startTitle)
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
-        .accessibilityLabel(presence == .active ? appModel.phaseLabel : "Start focus")
+        .accessibilityLabel(presence == .active ? appModel.stateLabel : startTitle)
         .accessibilityValue(accessibilityValue)
-        .accessibilityHint(presence == .active ? "Opens the timer" : "Starts a focus block")
+        .accessibilityHint(presence == .active ? "Opens the timer" : startHint)
         .accessibilityAction { handleOrbTap() }
+        .accessibilityActions {
+            if presence == .active {
+                Button(appModel.primaryActionLabel, action: appModel.togglePauseResume)
+                Button("Skip phase", action: appModel.skip)
+                Button("End session", action: appModel.endSession)
+            }
+        }
     }
 
     private var minutesLeft: Int {
@@ -151,7 +158,7 @@ struct OrbView: View {
         case .nudge:
             startButton {
                 pillShell(fill: palette.canvas, outline: palette.accent) {
-                    Text("Start focus")
+                    Text(startTitle)
                         .pomodoroText(.title)
                         .foregroundStyle(palette.accent)
                 }
@@ -187,13 +194,18 @@ struct OrbView: View {
 
     private func urgeLabel(caption: String) -> some View {
         HStack(spacing: 8) {
-            Text("Start focus")
+            Text(startTitle)
                 .pomodoroText(.title)
             Text(caption)
                 .font(.system(size: 12, weight: .semibold, design: .rounded))
                 .monospacedDigit()
         }
     }
+
+    /// What a tap starts when nothing runs: `quickStart` runs the waiting phase,
+    /// which after a focus block (auto-advance off) is the break, not more focus.
+    private var startTitle: String { appModel.primaryActionLabel }
+    private var startHint: String { startTitle == "Start break" ? "Starts the break" : "Starts a focus block" }
 
     private var blocksTodayText: String {
         let count = appModel.blocksToday
@@ -203,8 +215,8 @@ struct OrbView: View {
     private func startButton(@ViewBuilder label: () -> some View) -> some View {
         Button(action: startIfStill, label: label)
             .buttonStyle(.plain)
-            .accessibilityLabel("Start focus")
-            .accessibilityHint("Starts a focus block")
+            .accessibilityLabel(startTitle)
+            .accessibilityHint(startHint)
     }
 
     private func pillShell(fill: Color, outline: Color?, @ViewBuilder content: () -> some View) -> some View {
@@ -226,7 +238,7 @@ struct OrbView: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: .bold))
-                .frame(width: 28, height: 28)
+                .frame(width: 32, height: 32)
                 .foregroundStyle(palette.ink)
                 .background(palette.surface, in: Circle())
         }

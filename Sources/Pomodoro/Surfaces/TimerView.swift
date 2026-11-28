@@ -8,6 +8,7 @@ enum TimerVariant {
 struct TimerView: View {
     @EnvironmentObject private var appModel: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var confirmingEnd = false
     var variant: TimerVariant = .full
 
     private var engine: TimerEngine { appModel.engine }
@@ -23,68 +24,78 @@ struct TimerView: View {
         .background(palette.canvas)
     }
 
+    private var isPaused: Bool { engine.runState == .paused }
+    private var tint: Color { isPaused ? palette.accentSoft : palette.accent }
+    private var digitInk: Color {
+        isPaused || engine.phase == .idle ? palette.inkDim : palette.ink
+    }
+
     private var fullBody: some View {
-        VStack(spacing: 24) {
-            phaseHeader
-            ring(digitSize: 76, ringSize: 240, lineWidth: 16)
+        VStack(spacing: 20) {
+            Text(appModel.stateLabel)
+                .pomodoroLabelStyle()
+                .foregroundStyle(tint)
+            ring(digitSize: 56, ringSize: 220, lineWidth: 14)
             sessionIdentity
             controls
         }
-        .padding(32)
-        .frame(minWidth: 340)
+        .padding(24)
     }
 
     private var compactBody: some View {
-        HStack(spacing: 14) {
-            ring(digitSize: 30, ringSize: 74, lineWidth: 7)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(appModel.phaseLabel)
+        HStack(spacing: 12) {
+            ring(digitSize: nil, ringSize: 44, lineWidth: 5)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(appModel.stateLabel)
                     .pomodoroLabelStyle()
-                    .foregroundStyle(palette.accent)
-                Text(sessionTitle)
-                    .pomodoroText(.title)
-                    .foregroundStyle(palette.ink)
+                    .foregroundStyle(tint)
+                Text(timeString)
+                    .font(PomodoroFont.timer(28))
+                    .foregroundStyle(digitInk)
                     .lineLimit(1)
+                    .fixedSize()
+                titleText(.body)
             }
             Spacer(minLength: 0)
             primaryButton(compact: true)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .frame(minWidth: 260)
     }
 
-    private var phaseHeader: some View {
-        Text(appModel.phaseLabel)
-            .pomodoroLabelStyle()
-            .foregroundStyle(palette.accent)
+    private func titleText(_ role: PomodoroTextRole) -> some View {
+        Text(sessionTitle)
+            .pomodoroText(role)
+            .foregroundStyle(palette.ink)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .help(sessionTitle)
     }
 
-    private func ring(digitSize: CGFloat, ringSize: CGFloat, lineWidth: CGFloat) -> some View {
+    private func ring(digitSize: CGFloat?, ringSize: CGFloat, lineWidth: CGFloat) -> some View {
         ZStack {
             Circle()
                 .stroke(palette.line, lineWidth: lineWidth)
             Circle()
                 .trim(from: 0, to: appModel.progress)
-                .stroke(palette.accent, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .animation(reduceMotion ? nil : PomodoroMotion.ringFill, value: appModel.progress)
-            Text(timeString)
-                .font(PomodoroFont.timer(digitSize))
-                .foregroundStyle(engine.phase == .idle ? palette.inkDim : palette.ink)
+            if let digitSize {
+                Text(timeString)
+                    .font(PomodoroFont.timer(digitSize))
+                    .foregroundStyle(digitInk)
+            }
         }
         .frame(width: ringSize, height: ringSize)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(appModel.phaseLabel)
+        .accessibilityLabel(appModel.stateLabel)
         .accessibilityValue("\(timeString) remaining")
     }
 
     private var sessionIdentity: some View {
         VStack(spacing: 8) {
-            Text(sessionTitle)
-                .pomodoroText(.headline)
-                .foregroundStyle(palette.ink)
-                .lineLimit(1)
+            titleText(.headline)
             if let ticket = appModel.activeTicket {
                 TicketBadge(ticket: ticket, palette: palette) {
                     appModel.openTicket(ticket)
@@ -93,34 +104,71 @@ struct TimerView: View {
         }
     }
 
+    private var skipHint: String {
+        engine.phase == .focus ? "Skips to the break. This block won't count." : "Skips the break."
+    }
+
     private var controls: some View {
         HStack(spacing: 12) {
-            primaryButton(compact: false)
-            Button(action: appModel.skip) {
-                Image(systemName: "forward.end.fill")
-                    .font(.system(size: 15, weight: .bold))
-                    .frame(width: 46, height: 46)
-                    .foregroundStyle(palette.inkDim)
-                    .background(palette.surface, in: Circle())
+            secondaryButton(icon: "stop.fill", label: "End session") {
+                confirmingEnd = true
             }
-            .buttonStyle(.plain)
-            .disabled(engine.runState == .idle)
-            .opacity(engine.runState == .idle ? 0.4 : 1)
-            .accessibilityLabel("Skip phase")
-            .keyboardShortcut(.rightArrow, modifiers: [])
+            primaryButton(compact: false)
+            secondaryButton(icon: "forward.end.fill", label: "Skip phase", hint: skipHint, action: appModel.skip)
+                .keyboardShortcut(.rightArrow, modifiers: [])
+        }
+        .confirmationDialog("End this session?", isPresented: $confirmingEnd) {
+            Button("End session", role: .destructive, action: appModel.endSession)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Finished blocks stay in your history. The block in progress won't count.")
         }
     }
 
-    private func primaryButton(compact: Bool) -> some View {
-        Button(action: appModel.togglePauseResume) {
-            Image(systemName: primaryIcon)
-                .font(.system(size: compact ? 15 : 20, weight: .heavy))
-                .frame(width: compact ? 40 : 64, height: compact ? 40 : 64)
-                .foregroundStyle(palette.onAccent)
-                .background(palette.accent, in: Circle())
+    private func secondaryButton(
+        icon: String,
+        label: String,
+        hint: String? = nil,
+        action: @escaping () -> Void
+    ) -> some View {
+        let idle = engine.runState == .idle
+        return Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .bold))
+                .frame(width: 46, height: 46)
+                .foregroundStyle(palette.inkDim)
+                .background(palette.surface, in: Circle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(engine.runState == .running ? "Pause" : "Resume")
+        .disabled(idle)
+        .opacity(idle ? 0.4 : 1)
+        .help(hint ?? label)
+        .accessibilityLabel(label)
+        .accessibilityHint(hint ?? "")
+    }
+
+    @ViewBuilder
+    private func primaryButton(compact: Bool) -> some View {
+        let label = appModel.primaryActionLabel
+        let isReady = engine.runState == .ready
+        Button(action: appModel.togglePauseResume) {
+            if isReady && !compact {
+                Text(label)
+                    .pomodoroText(.title)
+                    .foregroundStyle(palette.onAccent)
+                    .padding(.horizontal, 24)
+                    .frame(height: 46)
+                    .background(tint, in: Capsule())
+            } else {
+                Image(systemName: primaryIcon)
+                    .font(.system(size: compact ? 15 : 20, weight: .heavy))
+                    .frame(width: compact ? 36 : 64, height: compact ? 36 : 64)
+                    .foregroundStyle(palette.onAccent)
+                    .background(tint, in: Circle())
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
         .keyboardShortcut(.space, modifiers: [])
     }
 
@@ -150,6 +198,8 @@ struct TicketBadge: View {
                     .font(.system(size: 9, weight: .bold))
                 Text(ticket.displayBadge)
                     .pomodoroText(.label)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
             }
             .foregroundStyle(palette.onAccent)
             .padding(.horizontal, 9)
@@ -158,6 +208,7 @@ struct TicketBadge: View {
         }
         .buttonStyle(.plain)
         .disabled(ticket.deepLink == nil)
+        .help(ticket.displayBadge)
         .accessibilityLabel("Ticket \(ticket.displayBadge)")
         .accessibilityHint(ticket.deepLink == nil ? "" : "Opens the ticket")
     }

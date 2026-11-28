@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import OSLog
 import SwiftData
 
 enum SessionOutcome: String, Codable {
@@ -76,6 +77,10 @@ final class BlockRecord {
 final class SessionStore: ObservableObject {
     let modelContainer: ModelContainer
     private let clock: () -> Date
+    // Surfaces read aggregates on every render (once a second while a phase
+    // runs), so fetches are cached and only invalidated by this store's writes.
+    private var cachedSessions: [FocusSession]?
+    private var cachedBlocks: [BlockRecord]?
 
     private var context: ModelContext {
         modelContainer.mainContext
@@ -106,8 +111,7 @@ final class SessionStore: ObservableObject {
             plannedSeconds: plannedSeconds
         )
         context.insert(session)
-        try? context.save()
-        objectWillChange.send()
+        commit()
         return session
     }
 
@@ -130,16 +134,14 @@ final class SessionStore: ObservableObject {
         if wasCompleted {
             session.completedBlocks += 1
         }
-        try? context.save()
-        objectWillChange.send()
+        commit()
         return block
     }
 
     func endSession(_ session: FocusSession, outcome: SessionOutcome, endedAt: Date? = nil) {
         session.endedAt = endedAt ?? clock()
         session.outcomeRaw = outcome.rawValue
-        try? context.save()
-        objectWillChange.send()
+        commit()
     }
 
     func sessionsByDay(calendar: Calendar = .current) -> [Date: [FocusSession]] {
@@ -192,11 +194,38 @@ final class SessionStore: ObservableObject {
         return streak
     }
 
+    private func commit() {
+        do {
+            try context.save()
+        } catch {
+            Logger.history.error("Saving history failed: \(String(describing: error), privacy: .public)")
+        }
+        cachedSessions = nil
+        cachedBlocks = nil
+        objectWillChange.send()
+    }
+
     private func fetchAllSessions() -> [FocusSession] {
-        (try? context.fetch(FetchDescriptor<FocusSession>())) ?? []
+        if let cachedSessions { return cachedSessions }
+        guard let sessions = fetchAll(FocusSession.self) else { return [] }
+        cachedSessions = sessions
+        return sessions
     }
 
     private func fetchAllBlockRecords() -> [BlockRecord] {
-        (try? context.fetch(FetchDescriptor<BlockRecord>())) ?? []
+        if let cachedBlocks { return cachedBlocks }
+        guard let blocks = fetchAll(BlockRecord.self) else { return [] }
+        cachedBlocks = blocks
+        return blocks
+    }
+
+    /// Nil on failure, so a failed fetch is retried next time rather than cached as empty.
+    private func fetchAll<Model: PersistentModel>(_ type: Model.Type) -> [Model]? {
+        do {
+            return try context.fetch(FetchDescriptor<Model>())
+        } catch {
+            Logger.history.error("Fetching \(String(describing: type), privacy: .public) failed: \(String(describing: error), privacy: .public)")
+            return nil
+        }
     }
 }

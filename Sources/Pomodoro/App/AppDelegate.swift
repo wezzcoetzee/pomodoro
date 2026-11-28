@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import UserNotifications
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -13,6 +14,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var orbController: OrbController?
     private var alertCenter: AlertCenter?
     private var welcomeWindowController: WelcomeWindowController?
+    private lazy var settingsWindowController = SettingsWindowController(model: model)
+    private let bannerPresenter = ForegroundBannerPresenter()
     private var tickTimer: Timer?
     private var cancellables: Set<AnyCancellable> = []
     #if DEBUG
@@ -22,7 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         #if DEBUG
             if ScreenshotMode.isActive {
-                let mode = ScreenshotMode(engine: engine, preferences: preferences)
+                let mode = ScreenshotMode(engine: engine)
                 screenshotMode = mode
                 mode.present()
                 return
@@ -35,6 +38,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItemController.onClick = { [weak surfaceController] in
             surfaceController?.toggle()
         }
+        statusItemController.onEndSession = { [weak model] in model?.endSession() }
+        statusItemController.onOpenSettings = { [weak model] in model?.openSettings() }
 
         self.statusItemController = statusItemController
         self.surfaceController = surfaceController
@@ -43,6 +48,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         orbController.onOpenTimer = { [weak surfaceController] in surfaceController?.reveal() }
         self.orbController = orbController
 
+        model.onOpenSettings = { [weak self] in self?.settingsWindowController.present() }
+        UNUserNotificationCenter.current().delegate = bannerPresenter
         let alertCenter = AlertCenter(preferences: preferences)
         model.alertCenter = alertCenter
         model.onAlert = { [weak alertCenter] kind in
@@ -86,8 +93,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         surfaceController?.reveal()
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        // Only a normal launch builds the surfaces; screenshot mode never touches the real store.
+        guard surfaceController != nil else { return }
+        model.onPeonEvent = nil  // quitting isn't abandoning; no "what?" on the way out
+        model.endSession()
+    }
+
     func applicationDidBecomeActive(_ notification: Notification) {
         alertCenter?.refreshAuthorizationStatus()
+        preferences.refreshLaunchAtLogin()
     }
 
     private func observePresetChanges() {

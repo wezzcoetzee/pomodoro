@@ -14,14 +14,14 @@ struct TicketRef: Equatable {
 }
 
 enum TicketRefParser {
-    static let defaultJiraBaseURL = "https://idexx.atlassian.net"
-
     private static let jiraKeyPattern = "^[A-Z][A-Z0-9]*-[0-9]+$"
     private static let jiraBrowseURLPattern = "^https://[A-Za-z0-9.-]+\\.atlassian\\.net/browse/([A-Z][A-Z0-9]*-[0-9]+)/?$"
     private static let githubURLPattern = "^https://github\\.com/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)/(?:issues|pull)/([0-9]+)/?$"
     private static let githubShorthandPattern = "^([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)#([0-9]+)$"
 
-    static func parse(_ input: String) -> TicketRef? {
+    /// Bare keys (`IV-123`) only get a link when `jiraSite` is known; pasted
+    /// browse URLs and GitHub references carry their own.
+    static func parse(_ input: String, jiraSite: URL? = nil) -> TicketRef? {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
 
@@ -30,7 +30,7 @@ enum TicketRefParser {
                 raw: trimmed,
                 kind: .jira,
                 displayBadge: key,
-                deepLink: URL(string: "\(defaultJiraBaseURL)/browse/\(key)")
+                deepLink: jiraSite?.appendingPathComponent("browse").appendingPathComponent(key)
             )
         }
 
@@ -67,6 +67,18 @@ enum TicketRefParser {
         }
 
         return nil
+    }
+
+    /// Normalizes a Jira site as typed in Settings: `team.atlassian.net`,
+    /// `https://team.atlassian.net/` and a self-hosted `https://jira.corp.com/jira`
+    /// all work. Anything that isn't an https URL with a host is rejected.
+    static func siteURL(from input: String) -> URL? {
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard !trimmed.isEmpty else { return nil }
+        let withScheme = trimmed.contains("://") ? trimmed : "https://\(trimmed)"
+        guard let url = URL(string: withScheme, encodingInvalidCharacters: false), url.scheme == "https", url.host() != nil else { return nil }
+        return url
     }
 
     private static func firstMatch(_ pattern: String, in string: String) -> String? {

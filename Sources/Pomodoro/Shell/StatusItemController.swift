@@ -5,6 +5,8 @@ import SwiftUI
 @MainActor
 final class StatusItemController {
     var onClick: (() -> Void)?
+    var onEndSession: (() -> Void)?
+    var onOpenSettings: (() -> Void)?
 
     private let statusItem: NSStatusItem
     private let engine: TimerEngine
@@ -46,6 +48,13 @@ final class StatusItemController {
     private func presentMenu() {
         let menu = NSMenu()
 
+        if engine.runState != .idle {
+            let endItem = NSMenuItem(title: "End session", action: #selector(endSession), keyEquivalent: "")
+            endItem.target = self
+            menu.addItem(endItem)
+            menu.addItem(.separator())
+        }
+
         let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
@@ -62,8 +71,11 @@ final class StatusItemController {
     }
 
     @objc private func openSettings() {
-        NSApp.activate(ignoringOtherApps: true)
-        NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+        onOpenSettings?()
+    }
+
+    @objc private func endSession() {
+        onEndSession?()
     }
 
     @objc private func quit() {

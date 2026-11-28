@@ -15,7 +15,7 @@ struct OnboardingView: View {
 
     private let palette = PomodoroColors.palette(for: .focus)
 
-    static let windowSize = CGSize(width: 440, height: 400)
+    static let windowSize = CGSize(width: 440, height: 440)
 
     init(
         preferences: Preferences,
@@ -70,6 +70,8 @@ struct OnboardingView: View {
                 Text("Skip intro")
                     .pomodoroLabelStyle()
                     .foregroundStyle(palette.inkDim)
+                    .padding(.vertical, 6)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Skip intro")
@@ -97,9 +99,9 @@ struct OnboardingView: View {
                 .foregroundStyle(palette.ink)
             VStack(alignment: .leading, spacing: 12) {
                 loopRow("Name what you're working on, then start a focus block.")
-                loopRow("Work until it ends. Pomodoro tells you when to breathe.")
-                loopRow("Take the break, then go again. Finished blocks stack into streaks.")
-                loopRow("Your history sits one layer back, never in the way.")
+                loopRow("Work until it ends. Pomodoro taps you when it's time to breathe.")
+                loopRow("Finished blocks stack into a daily streak.")
+                loopRow("Space pauses, \u{2192} skips. History and Settings sit top right.")
             }
             primaryButton("Next") { advance(to: .notifications) }
         }
@@ -143,6 +145,9 @@ struct OnboardingView: View {
             Text("Look for the timer glyph in your menu bar, up top. Click it to start a block whenever you're ready. That's your whole command center.")
                 .pomodoroText(.body)
                 .foregroundStyle(palette.inkDim)
+            Text("A small ring also floats in a screen corner and nudges you when you've gone a while without a block. Right-click it to hide it.")
+                .pomodoroText(.body)
+                .foregroundStyle(palette.inkDim)
             VStack(alignment: .leading, spacing: 8) {
                 Toggle("Launch at login", isOn: $preferences.launchAtLogin)
                     .toggleStyle(.switch)
@@ -166,6 +171,8 @@ struct OnboardingView: View {
             }
         }
         .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Step \(Step.allCases.firstIndex(of: step).map { $0 + 1 } ?? 1) of \(Step.allCases.count)")
     }
 
     private func loopRow(_ text: String) -> some View {
@@ -189,6 +196,7 @@ struct OnboardingView: View {
                 .background(palette.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
+        .keyboardShortcut(.defaultAction)
         .accessibilityLabel(label)
     }
 

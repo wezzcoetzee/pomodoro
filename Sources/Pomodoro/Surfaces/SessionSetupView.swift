@@ -5,11 +5,12 @@ struct SessionSetupView: View {
 
     @State private var name: String = ""
     @State private var ticketInput: String = ""
+    @FocusState private var nameFocused: Bool
 
     private let palette = PomodoroColors.palette(for: .focus)
 
     private var parsedTicket: TicketRef? {
-        TicketRefParser.parse(ticketInput)
+        TicketRefParser.parse(ticketInput, jiraSite: appModel.preferences.jiraSiteURL)
     }
 
     private var ticketInputIsInvalid: Bool {
@@ -23,20 +24,21 @@ struct SessionSetupView: View {
                 .foregroundStyle(palette.ink)
 
             field(label: "What are you focusing on?") {
-                TextField("Name this block", text: $name)
+                TextField("What are you focusing on?", text: $name, prompt: prompt("Name this block").fontWeight(.regular))
                     .textFieldStyle(.plain)
                     .pomodoroText(.title)
                     .foregroundStyle(palette.ink)
-                    .accessibilityLabel("What are you focusing on?")
+                    .focused($nameFocused)
+                    .onSubmit(start)
             }
 
             field(label: "Ticket") {
                 VStack(alignment: .leading, spacing: 8) {
-                    TextField("Paste a Jira key or GitHub link", text: $ticketInput)
+                    TextField("Ticket", text: $ticketInput, prompt: prompt("Paste a Jira key or GitHub link"))
                         .textFieldStyle(.plain)
                         .pomodoroText(.body)
                         .foregroundStyle(palette.ink)
-                        .accessibilityLabel("Ticket")
+                        .onSubmit(start)
                     ticketFeedback
                 }
             }
@@ -52,10 +54,18 @@ struct SessionSetupView: View {
                     .background(palette.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             .buttonStyle(.plain)
+            .keyboardShortcut(.defaultAction)
+
+            if let alertCenter = appModel.alertCenter, appModel.preferences.alertPolicy.masterEnabled {
+                NotificationsOffHint(alertCenter: alertCenter, palette: palette)
+            }
         }
-        .padding(28)
-        .frame(width: SurfaceMetrics.mainWidth)
-        .background(palette.canvas)
+        .padding(24)
+        .onAppear { nameFocused = true }
+    }
+
+    private func prompt(_ text: String) -> Text {
+        Text(text).foregroundStyle(palette.inkDim)
     }
 
     @ViewBuilder
@@ -64,27 +74,22 @@ struct SessionSetupView: View {
             TicketBadge(ticket: ticket, palette: palette) {}
                 .allowsHitTesting(false)
         } else if ticketInputIsInvalid {
-            Text("Not a recognized ticket reference")
+            Text("Not a recognized ticket. You can start without one.")
                 .pomodoroText(.label)
-                .foregroundStyle(palette.inkDim)
+                .foregroundStyle(palette.accentSoft)
         }
     }
 
     private var presetSummary: some View {
-        HStack(spacing: 6) {
-            summaryChip("\(appModel.engine.preset.focusSeconds / 60)m focus")
-            summaryChip("\(appModel.engine.preset.shortBreakSeconds / 60)m break")
-            summaryChip("\(appModel.engine.preset.blocksPerLongBreak) per long")
+        let preset = appModel.engine.preset
+        let summary = "\(preset.focusSeconds / 60) min focus · \(preset.shortBreakSeconds / 60) min break · long break every \(preset.blocksPerLongBreak)"
+        return Button(action: appModel.openSettings) {
+            Text(summary)
+                .pomodoroText(.body)
+                .foregroundStyle(palette.inkDim)
         }
-    }
-
-    private func summaryChip(_ text: String) -> some View {
-        Text(text)
-            .pomodoroLabelStyle()
-            .foregroundStyle(palette.inkDim)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(palette.surface, in: Capsule())
+        .buttonStyle(.plain)
+        .help("Change the cycle in Settings")
     }
 
     private func field<Content: View>(label: String, @ViewBuilder content: () -> Content) -> some View {
@@ -106,5 +111,24 @@ struct SessionSetupView: View {
     private func start() {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         appModel.startSession(name: trimmed, ticket: parsedTicket)
+    }
+}
+
+private struct NotificationsOffHint: View {
+    @ObservedObject var alertCenter: AlertCenter
+    let palette: PhasePalette
+
+    var body: some View {
+        if alertCenter.authorizationDenied {
+            HStack(spacing: 8) {
+                Text("Notifications are off, so you won't hear when a block ends.")
+                    .pomodoroText(.label)
+                    .foregroundStyle(palette.inkDim)
+                Button("Turn on", action: alertCenter.openSystemNotificationSettings)
+                    .buttonStyle(.plain)
+                    .pomodoroText(.label)
+                    .foregroundStyle(palette.accent)
+            }
+        }
     }
 }
