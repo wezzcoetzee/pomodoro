@@ -2,6 +2,11 @@
     import AppKit
     import SwiftUI
 
+    /// Reports 2x so text rasterizes sharply whatever display is attached.
+    private final class RetinaWindow: NSWindow {
+        override var backingScaleFactor: CGFloat { 2 }
+    }
+
     /// Drives the app into deterministic, presentable states for App Store
     /// screenshots. Activated by launching with `-uiScreenshots -uiScreen <name>`;
     /// uses an in-memory store seeded with demo data and presents the surface in a
@@ -27,6 +32,7 @@
 
         init(engine: TimerEngine) {
             let preferences = Self.isolatedPreferences()
+            preferences.jiraSite = "yourteam.atlassian.net"  // ticket chips dim without a site to link to
             let store = Self.requestedScreen == "history-empty" ? try! SessionStore(inMemory: true) : Self.makeSeededStore()
             model = AppModel(engine: engine, store: store, preferences: preferences)
         }
@@ -51,7 +57,7 @@
                 size = Self.orbSheetSize
             } else if screen == "settings" {
                 // A grouped Form scrolls, so it has no natural height; pick one that shows every section.
-                size = CGSize(width: 420, height: 1180)
+                size = CGSize(width: 420, height: 1400)
                 root = AnyView(
                     SettingsView(preferences: model.preferences)
                         .environmentObject(model)
@@ -77,7 +83,7 @@
                 size = CGSize(width: SurfaceMetrics.mainWidth, height: SurfaceMetrics.mainHeight)
             }
 
-            let window = NSWindow(
+            let window = RetinaWindow(
                 contentRect: NSRect(origin: .zero, size: size),
                 styleMask: [.borderless],
                 backing: .buffered,
@@ -110,7 +116,7 @@
         /// Recording permission and never include other windows or the cursor.
         private func writeCapture(to path: String) {
             guard let view = window?.contentView,
-                let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)
+                let rep = Self.retinaBitmap(size: view.bounds.size)
             else { return }
             view.cacheDisplay(in: view.bounds, to: rep)
             guard let data = rep.representation(using: .png, properties: [:]) else { return }
@@ -120,6 +126,23 @@
                 withIntermediateDirectories: true
             )
             try? data.write(to: url)
+        }
+
+        private static func retinaBitmap(size: NSSize) -> NSBitmapImageRep? {
+            let rep = NSBitmapImageRep(
+                bitmapDataPlanes: nil,
+                pixelsWide: Int(size.width * 2),
+                pixelsHigh: Int(size.height * 2),
+                bitsPerSample: 8,
+                samplesPerPixel: 4,
+                hasAlpha: true,
+                isPlanar: false,
+                colorSpaceName: .deviceRGB,
+                bytesPerRow: 0,
+                bitsPerPixel: 0
+            )
+            rep?.size = size
+            return rep
         }
 
         private var onboardingRoot: some View {
@@ -139,7 +162,7 @@
 
         /// Every orb state on one sheet, each tile with its own engine so idle and
         /// running states can sit side by side.
-        private static let orbSheetSize = CGSize(width: 720, height: 680)
+        private static let orbSheetSize = CGSize(width: 720, height: 708)
 
         private var orbSheet: some View {
             let base = Date()
@@ -208,26 +231,30 @@
             case "setup", "history", "history-empty", "settings":
                 break
             case "paused":
-                model.startSession(name: "Fix flaky auth test", ticket: TicketRefParser.parse("IV-1287"))
+                model.startSession(name: "Fix flaky auth test", ticket: demoTicket("IV-1287"))
                 model.engine.debugConfigure(phase: .focus, remainingSeconds: 9 * 60 + 12, runState: .paused, completedBlocksInCycle: 1)
             case "ready":
                 // Auto-advance off: the break is loaded and waiting for the user to start it.
-                model.startSession(name: "Fix flaky auth test", ticket: TicketRefParser.parse("IV-1287"))
+                model.startSession(name: "Fix flaky auth test", ticket: demoTicket("IV-1287"))
                 model.engine.debugConfigure(phase: .shortBreak, remainingSeconds: 5 * 60, runState: .ready, completedBlocksInCycle: 1)
             case "mini":
-                model.startSession(name: "Refactor the sync engine retry loop", ticket: TicketRefParser.parse("IV-1244"))
+                model.startSession(name: "Refactor the sync engine retry loop", ticket: demoTicket("IV-1244"))
                 model.engine.debugConfigure(phase: .focus, remainingSeconds: 12 * 60 + 5, completedBlocksInCycle: 2)
             case "break":
-                model.startSession(name: "Fix flaky auth test", ticket: TicketRefParser.parse("IV-1287"))
+                model.startSession(name: "Fix flaky auth test", ticket: demoTicket("IV-1287"))
                 model.engine.debugConfigure(phase: .shortBreak, remainingSeconds: 3 * 60 + 47, completedBlocksInCycle: 2)
             case "celebration":
-                model.startSession(name: "Ship sync engine fix", ticket: TicketRefParser.parse("IV-1287"))
+                model.startSession(name: "Ship sync engine fix", ticket: demoTicket("IV-1287"))
             // The overlay auto-dismisses after 1.4s, so it is triggered from
             // present() shortly before the capture fires rather than here.
             default:
-                model.startSession(name: "Fix flaky auth test", ticket: TicketRefParser.parse("IV-1287"))
+                model.startSession(name: "Fix flaky auth test", ticket: demoTicket("IV-1287"))
                 model.engine.debugConfigure(phase: .focus, remainingSeconds: 17 * 60 + 32, completedBlocksInCycle: 1)
             }
+        }
+
+        private func demoTicket(_ key: String) -> TicketRef? {
+            TicketRefParser.parse(key, jiraSite: model.preferences.jiraSiteURL)
         }
 
         private static func makeSeededStore() -> SessionStore {
