@@ -2,18 +2,24 @@
 
 A focus timer for the macOS menu bar that makes deep work feel rewarding. Name the block, start the timer, and watch completed blocks turn into a streak.
 
-![One block at a time](screenshots/framed/mac/focus.png)
-
 <table>
   <tr>
-    <td><img src="screenshots/framed/mac/setup.png" alt="Every block starts with an intention"></td>
-    <td><img src="screenshots/framed/mac/break.png" alt="Breaks are part of the work"></td>
+    <td align="center"><img src="screenshots/raw/mac/setup.png" width="260" alt="New session form with a block name and ticket field"><br><sub>Name the block</sub></td>
+    <td align="center"><img src="screenshots/raw/mac/focus.png" width="260" alt="Focus timer at 17:32 with a linked Jira ticket"><br><sub>Focus</sub></td>
+    <td align="center"><img src="screenshots/raw/mac/celebration.png" width="260" alt="Block done screen with a 6 day streak"><br><sub>Finish</sub></td>
   </tr>
   <tr>
-    <td><img src="screenshots/framed/mac/history.png" alt="Watch the streak grow"></td>
-    <td><img src="screenshots/framed/mac/celebration.png" alt="Finish feels like something"></td>
+    <td align="center"><img src="screenshots/raw/mac/break.png" width="260" alt="Short break timer in teal"><br><sub>Take the break</sub></td>
+    <td align="center"><img src="screenshots/raw/mac/history.png" width="260" alt="History with a 14 day chart and blocks per day"><br><sub>Watch the streak grow</sub></td>
+    <td align="center"><img src="screenshots/raw/mac/orb.png" width="260" alt="Every state of the floating orb, from quiet to focusing to break"><br><sub>The floating orb's states</sub></td>
   </tr>
 </table>
+
+<details>
+<summary>Settings</summary>
+<br>
+<img src="screenshots/raw/mac/settings.png" width="420" alt="Settings for the cycle, alerts, timer surface, Jira site and launch at login">
+</details>
 
 ## Features
 
@@ -72,6 +78,12 @@ Build a signed `.zip` and `.dmg` into `dist/`:
 
 Pushing a `v*` tag runs the same script in CI and publishes a GitHub release.
 
+Refresh the screenshots above from the current code, using built-in demo data:
+
+```sh
+screenshots/capture.sh                # or name screens: capture.sh focus history
+```
+
 ## Project layout
 
 | Path | What's there |
@@ -80,7 +92,7 @@ Pushing a `v*` tag runs the same script in CI and publishes a GitHub release.
 | `Sources/Pomodoro/Shell` | AppKit glue: status item, floating panel, orb, alerts, sounds. |
 | `Sources/Pomodoro/Surfaces` | SwiftUI views and the shared `AppModel`. |
 | `Tests/PomodoroTests` | Unit tests for the core logic. |
-| `screenshots/` | App Store screenshots: `raw/` captures, `framed/` composites, and the `manifest.json` that drives them. |
+| `screenshots/` | `raw/` captures used in this README, `framed/` App Store composites and the `manifest.json` that drives them. |
 | `PRODUCT.md`, `DESIGN.md` | Product intent and the design system. |
 
 ## License
