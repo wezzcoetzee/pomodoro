@@ -109,7 +109,7 @@ stateDiagram-v2
 **Timer and history**
 
 - Remaining time comes from a wall-clock deadline, not from counting ticks, so sleep and late timers do not stretch a block. Core types take an injected clock for tests.
-- History records focus blocks only. A block that is skipped or cut short is logged as not completed; counts and streaks use completed blocks, dated by when each started.
+- History records focus blocks only. A block that is skipped or cut short is logged as not completed; counts and streaks use completed blocks, dated by when each started. The history list instead groups whole sessions by session start, so its per-day totals can differ from the chart's for a session that crosses midnight.
 - A skipped focus block does not advance the cycle, alert or celebrate.
 - A block starts when its phase starts running, not when the previous break ended. Resuming from pause keeps the original start.
 - `SessionStore` caches its fetches and clears them only on its own writes. A second writer to the store would leave counts stale.
@@ -132,7 +132,7 @@ stateDiagram-v2
 
 - [project.yml](project.yml) is the source of truth; the Xcode project is generated from it and not committed.
 - Builds must stay at least ad-hoc signed. macOS will not register an unsigned bundle for notifications, so the permission prompt never appears.
-- Screenshot mode (debug builds only, [ScreenshotMode](Sources/Pomodoro/App/ScreenshotMode.swift)) uses its own preferences and an in-memory history, so captures never read or change real data.
+- Screenshot mode (debug builds only, [ScreenshotMode](Sources/Pomodoro/App/ScreenshotMode.swift)) writes to its own preferences suite and an in-memory history. The engine's cycle preset still comes from the app's standard defaults, so capture with [capture.sh](screenshots/capture.sh): its separate bundle id keeps the installed app's settings out.
 
 ## Key decisions
 
