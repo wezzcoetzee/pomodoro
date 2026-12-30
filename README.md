@@ -95,6 +95,8 @@ screenshots/capture.sh                # or name screens: capture.sh focus histor
 | `screenshots/` | `raw/` captures used in this README, `framed/` App Store composites and the `manifest.json` that drives them. |
 | `PRODUCT.md`, `DESIGN.md` | Product intent and the design system. |
 
+[ARCHITECTURE.md](ARCHITECTURE.md) explains how the parts fit together and the rules to keep when changing them.
+
 ## License
 
 [MIT](LICENSE)
