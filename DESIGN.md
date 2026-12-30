@@ -151,18 +151,18 @@ Flat by default, everywhere. Depth is conveyed by the two-step tonal ladder (can
 
 ### Buttons
 - **Shape:** Continuously-rounded rectangle (14px radius) for the primary start button; plain circular hit areas (46-64px) for transport controls.
-- **Primary:** Phase accent fill, canvas-colored label, 14px vertical padding, full width of the setup card (360px).
-- **Transport (end/play-pause/skip):** Borderless circular buttons; the main control is 64px (36px in compact), the End session (with a confirmation) and Skip controls 46px either side. When a phase is loaded but not started, the main control becomes a labelled capsule ("Start break" / "Start focus").
+- **Primary:** Phase accent fill, canvas-colored label, 14px vertical padding, full width of the setup form.
+- **Transport (end/play-pause/skip):** Borderless circular buttons; the main control is 64px (36px in compact), the End session (with a confirmation) and Skip controls 46px either side. When a phase is loaded but not started, the full surface's main control becomes a labelled capsule ("Start break" / "Start focus").
 - **Toolbar:** Settings (gear, Cmd+,) and History sit as 32px icon buttons pinned to the surface's top-right corner on every pane.
 - **Hover / Focus:** Flat at rest; system focus ring respected.
 
 ### Chips
-- **Ticket badge:** Capsule, accent-soft fill, canvas text, 9x4px padding, uppercase label type. Clickable, deep-links to the Jira/GitHub ticket.
+- **Ticket badge:** Capsule, accent-soft fill, canvas text, 9x4px padding, label type. Clickable, deep-links to the Jira/GitHub ticket.
 - **Preset summary:** One line of body text in Ink Dim ("25 min focus · 5 min break · long break every 4") that opens Settings; not a chip, since it is not a filter.
 
 ### Cards / Containers
 - **History rows:** Surface fill, 10px continuous radius, 12x8px padding, 1px line border only where separation is needed. Never nested.
-- **Setup card:** 28px internal padding, 360px wide.
+- **Setup form:** 24px padding, filling the 380px surface.
 
 ### Inputs / Fields
 - **Style:** Surface fill, 10px continuous radius, 1px line stroke, 12x10px padding.
@@ -170,10 +170,10 @@ Flat by default, everywhere. Depth is conveyed by the two-step tonal ladder (can
 
 ### Navigation
 - **Status item:** Phase-tinted timer glyph, optional live MM:SS countdown in monospaced digits (fixed width, no jitter). Left-click toggles the active surface; right-click opens Settings/Quit menu.
-- **Floating orb (always-on presence):** A timer ring in a borderless floating panel above every app and Space, snapped 20px into a screen corner (drag to move, snaps to the nearest corner). It escalates by idle time: quiet 40px Surface disc with an Ink Dim play glyph; after 20 min an Ember-outlined "Start focus" pill slides out once (it reads "Start break" when a break is waiting, since a click starts the waiting phase); after 45 min the pill fills Ember (Canvas text) and shows idle time. Hovering the quiet orb only brightens its play glyph to Ember; the pill never slides out on hover. While running it is a 56px ring (5px stroke) with heavy rounded minutes in the phase accent (Accent Soft when paused), phase accent arc, and pause/skip on hover. Click while idle starts focus; click while running opens the timer. "Hide for an hour" and "Hide until tomorrow" persist across relaunch. Depth comes from the system window shadow, which follows the drawn shape. No continuous motion: the pill slide (`PomodoroMotion.orbSlide`) runs once per state change and is instant under Reduce Motion. When a focus block completes the orb flashes a full Done Green ring with a checkmark for 1.2s, then returns to the phase.
+- **Floating orb (always-on presence):** A timer ring in a borderless floating panel above every app and Space, snapped 20px into a screen corner (drag to move, snaps to the nearest corner). It escalates by idle time: quiet 40px Surface disc with an Ink Dim play glyph; after 20 min an accent-outlined "Start focus" pill slides out once (it reads "Start break" when a break is waiting, since a click starts the waiting phase); after 45 min the pill fills with the accent (Canvas text) and shows idle time. Hovering the quiet orb only brightens its play glyph to Ember; the pill never slides out on hover. While running it is a 56px ring (5px stroke) with heavy rounded minutes in the phase accent (Accent Soft when paused), phase accent arc, and pause/skip on hover. Click while idle starts focus; click while running opens the timer. "Hide for an hour" and "Hide until tomorrow" persist across relaunch. Depth comes from the system window shadow, which follows the drawn shape. No continuous motion: the pill slide (`PomodoroMotion.orbSlide`) runs once per state change and is instant under Reduce Motion. When a focus block completes the orb flashes a full Done Green ring with a checkmark for 1.2s, then returns to the phase.
 
 ### The Timer Ring (signature)
-- Full: 220px ring, 14px stroke; compact (mini card, 280x96): a 44px progress-only ring with the digits beside it. Paused swaps the arc and header to Accent Soft and dims the digits. Line-colored track, phase-accent progress arc with round caps, digits centered. Ring fill animates 0.3s ease-in-out, instant under reduced motion. The celebration replays the ring in Done Green (150px, 14px stroke) with a checkmark for under 1.5s, with the amber flame beside the streak count.
+- Full: 220px ring, 14px stroke; compact (mini card, 280x96): a 44px progress-only ring with the digits beside it. Paused swaps the arc and header to Accent Soft and dims the digits. Line-colored track, phase-accent progress arc with round caps, digits centered. Ring fill animates 0.35s ease-out, instant under reduced motion. The celebration replays the ring in Done Green (150px, 14px stroke) with a checkmark for 1.4s (2s under Reduce Motion, 6s with VoiceOver), with the amber flame beside the streak count.
 
 ## 6. Do's and Don'ts
 
